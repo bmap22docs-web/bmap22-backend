@@ -5,6 +5,7 @@ if os.path.exists('test_bmap22.db'):
     os.remove('test_bmap22.db')
 from fastapi.testclient import TestClient
 from app.main import app
+import app.main as main_module
 from app.database.connection import Base, engine, SessionLocal
 from app.database import models  # noqa: F401
 from app.database.models import User
@@ -14,8 +15,23 @@ Base.metadata.create_all(bind=engine)
 client = TestClient(app)
 
 def test_health_and_legal():
-    assert client.get('/healthz').status_code == 200
+    health = client.get('/healthz')
+    assert health.status_code == 200
+    assert health.json()['status'] == 'ok'
+    assert health.json()['database'] == 'connected'
     assert client.get('/legal/privacy-policy').status_code == 200
+
+def test_health_reports_database_failure_without_details(monkeypatch):
+    class FailingEngine:
+        def connect(self):
+            raise OSError('secret database connection details must not escape')
+
+    monkeypatch.setattr(main_module, 'engine', FailingEngine())
+    response = client.get('/healthz')
+    assert response.status_code == 503
+    assert response.json()['status'] == 'unhealthy'
+    assert response.json()['database'] == 'unavailable'
+    assert 'secret database connection details' not in response.text
 
 def register(email: str, mode: str = 'client'):
     response = client.post('/api/v1/auth/register', json={'email': email, 'password': 'StrongPass123!', 'full_name': 'BMAP User', 'mode': mode})

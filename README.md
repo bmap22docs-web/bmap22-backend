@@ -266,6 +266,8 @@ alembic upgrade head
 
 The production configuration validator rejects the development JWT secret and non-PostgreSQL database URLs. Render’s free tier may sleep when idle and is not suitable for guaranteed always-on WebSocket availability. Multi-instance real-time messaging also needs a shared pub/sub service.
 
+`GET /healthz` performs a lightweight `SELECT 1` using the configured SQLAlchemy engine. A successful query returns HTTP 200 with `"status": "ok"` and `"database": "connected"`. If the database cannot be reached or the query fails, it returns HTTP 503 with `"status": "unhealthy"` and `"database": "unavailable"`; connection strings and driver error details are never returned.
+
 ## Android integration
 
 The existing app can remain local-first while integration is introduced screen by screen. See [`docs/ANDROID_INTEGRATION.md`](docs/ANDROID_INTEGRATION.md) for the staged plan.
@@ -300,7 +302,7 @@ The current tests cover health/legal routes, registration and verification gatin
 - WebRTC signalling and TURN infrastructure are not yet implemented.
 - WebSocket fan-out is process-local and needs Redis or equivalent for multiple service instances.
 - Community posts/comments, administration/audit APIs and full moderation workflows remain future implementation stages.
-- Production health checks currently report service and configuration state; database connectivity should be added before treating `/healthz` as a full database readiness probe.
+- `/healthz` verifies database connectivity with `SELECT 1`, but it does not replace deeper application-level monitoring or migration checks.
 
 ## Repository hygiene
 

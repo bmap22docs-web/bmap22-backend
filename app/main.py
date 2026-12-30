@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from app.core.config import get_settings
 from app.database.connection import Base, engine
 from app.database import models  # noqa: F401
@@ -25,7 +28,23 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allo
 
 @app.get('/healthz', tags=['system'])
 def healthz():
-    return {'status': 'ok', 'environment': settings.environment, 'database': 'configured' if settings.database_url else 'unconfigured', 'payments': settings.payment_provider, 'storage': settings.storage_provider}
+    try:
+        with engine.connect() as connection:
+            result = connection.execute(text('SELECT 1')).scalar_one()
+            if result != 1:
+                raise SQLAlchemyError('Database health query returned an unexpected result')
+    except (SQLAlchemyError, OSError):
+        return JSONResponse(
+            status_code=503,
+            content={
+                'status': 'unhealthy',
+                'environment': settings.environment,
+                'database': 'unavailable',
+                'payments': settings.payment_provider,
+                'storage': settings.storage_provider,
+            },
+        )
+    return {'status': 'ok', 'environment': settings.environment, 'database': 'connected', 'payments': settings.payment_provider, 'storage': settings.storage_provider}
 
 @app.get('/', tags=['system'])
 def root():
